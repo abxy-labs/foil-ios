@@ -14,17 +14,31 @@ artifacts are retained privately.
 | --- | --- | --- |
 | `https://github.com/abxy-labs/foil-ios` | Yes | Protected binary SwiftPM package for the Foil iOS SDK. |
 
-## What's New in 1.2.2
+## What's new in 1.5.0
 
-- Expanded native signal coverage for device, app, runtime, network, and
-  integrity posture.
-- Improved native behavioral collection for form, action, lifecycle, motion,
-  scroll, WebView, and touch evidence while keeping raw user-entered values out
-  of the payload.
-- Better parity with the Android and web SDKs so native and hybrid sessions can
-  be interpreted consistently by Foil's server-side scoring pipeline.
-- Additional integration diagnostics and companion-app polish for local and
-  production validation.
+1.3.0 and 1.4.0 were not published. If you are upgrading from 1.2.2, this
+release includes their changes.
+
+- The first `getSession()` returns sooner. Snapshot collection overlaps the
+  session handshake, and the first snapshot batch can return the session
+  token, so no separate results request is needed.
+- `FoilClient.shared.sessionId` returns the live session ID without waiting.
+  Send it to your backend and evaluate the session with
+  `POST /v1/sessions/:sessionId/evaluate`.
+- New `FoilConfiguration` options `clientSessionId` and `clientUserId` record
+  your own session and user IDs on the Foil session. Your backend passes the
+  same values to `/evaluate`, and Foil rejects a session ID copied from
+  another app session. See
+  [Bind the Foil session to your session](#bind-the-foil-session-to-your-session).
+- With `enableBehavioralSignals` off, the first snapshot is sent shortly
+  after `configure(_:)` while the app is in the foreground.
+- `configure(_:)` no longer runs slow setup on your thread.
+- New `FoilConfiguration` options `enableLocationSignals`,
+  `enableLoopbackProbes` and `enableMotionSignals`, all on by default.
+- The SDK no longer links PassKit, Contacts, Photos, EventKit, MediaPlayer,
+  AppTrackingTransparency, HomeKit or WebKit, so adding it no longer loads
+  those frameworks into your app.
+- The binary release adds a Mac Catalyst slice.
 
 ## Requirements
 
@@ -38,13 +52,13 @@ artifacts are retained privately.
 Add the SDK with Swift Package Manager:
 
 ```swift
-.package(url: "https://github.com/abxy-labs/foil-ios", from: "1.2.2")
+.package(url: "https://github.com/abxy-labs/foil-ios", from: "1.5.0")
 ```
 
 Then add the `Foil` product to your app target.
 
 The release asset for this version is
-`Foil-1.2.2.xcframework.zip`.
+`Foil-1.5.0.xcframework.zip`.
 
 ## Quick Start
 
@@ -100,10 +114,10 @@ the app itself.
 let config = FoilConfiguration(
     publishableKey: "pk_live_your_publishable_key",
     enableBehavioralSignals: true,
-    enableHiddenWebView: true,
     enableCloudIdentifier: false,
     enableAutoAttachTouches: false,
-    apiEndpoint: URL(string: "https://api.usefoil.com")!
+    apiEndpoint: URL(string: "https://api.usefoil.com")!,
+    initialPath: "/checkout"
 )
 
 try FoilClient.shared.configure(config)
@@ -113,13 +127,40 @@ try FoilClient.shared.configure(config)
 | --- | --- | --- |
 | `publishableKey` | Required | Your client-side Foil key. Must start with `pk_live_` or `pk_test_`. Secret keys are rejected. |
 | `enableBehavioralSignals` | `true` | Captures native lifecycle, navigation, viewport, scroll, form, clipboard, selection, motion, and touch behavior. |
-| `enableHiddenWebView` | `true` | Enables native-to-web handoff for Foil-protected `WKWebView` content. |
 | `enableCloudIdentifier` | `false` | Enables an optional iCloud continuity hint when available. |
 | `enableAutoAttachTouches` | `false` | Automatically attaches touch dynamics to visible windows. Leave off if you attach touches manually. |
 | `apiEndpoint` | Production API | Override only for development or private deployments. |
+| `initialPath` | `nil` | Optional route attached to the first session document. Do not include query strings or sensitive values. |
+| `clientSessionId` | `nil` | Your own ID for the app session or flow Foil protects, such as a checkout ID. Your backend passes it to `/evaluate`. At most 256 characters. |
+| `clientUserId` | `nil` | Your own ID for the signed-in user. Your backend passes it to `/evaluate`. At most 256 characters. |
 
 Runtime integrity and anti-tamper collection is always enabled. It is part of
 the baseline SDK behavior rather than an app-side integration option.
+
+### Bind the Foil session to your session
+
+Pass your own session ID when you configure Foil, so your backend can prove
+that the Foil session ID it receives came from this app session:
+
+```swift
+try FoilClient.shared.configure(
+    FoilConfiguration(publishableKey: "pk_live_...", clientSessionId: checkoutSessionId)
+)
+```
+
+Foil records the value on the Foil session. When your backend calls
+`POST /v1/sessions/:sessionId/evaluate`, it passes the same value as
+`client_session_id`, and Foil rejects the call if the session started with
+another value. A Foil session ID copied from another app session then fails
+evaluation. Send `require_client_claim: true` to also reject a session that
+started without a value. You can also pass `clientUserId` and send it as
+`client_user_id`.
+
+To bind a new flow, such as a new checkout or onboarding session, call
+`configure(_:)` again with the new value. Foil trims leading and trailing
+whitespace. `configure(_:)` throws a `FoilError` with code
+`config.invalid_client_identifier` if a value is empty after trimming or
+longer than 256 characters.
 
 ## Session Handoff
 
@@ -204,23 +245,6 @@ SecureField("Password", text: $password)
 Identifiers are hashed before telemetry is emitted. Do not put user-entered
 text in them; prefer stable field-purpose IDs.
 
-## WebView Correlation
-
-If your app embeds Foil-protected web content, attach your `WKWebView` so
-the browser SDK can reuse the native session:
-
-```swift
-import Foil
-import WebKit
-
-let webView = WKWebView(frame: .zero)
-FoilClient.shared.attach(to: webView)
-webView.load(URLRequest(url: URL(string: "https://app.example.com/signup")!))
-```
-
-This is useful for hybrid apps where native and web surfaces participate in
-the same user flow.
-
 ## iCloud Continuity
 
 `enableCloudIdentifier` is optional. When enabled and available, it gives
@@ -263,7 +287,6 @@ session evidence for server-side verification.
 | `FoilClient.shared.resumeCollection()` | Resumes active collection after a pause. |
 | `FoilClient.shared.dispatchHealth()` | Returns dispatch-channel health for integration diagnostics. |
 | `FoilClient.shared.observeTouches(on:contextId:)` | Manually attaches touch dynamics to a view. |
-| `FoilClient.shared.attach(to:)` | Connects a `WKWebView` to the native Foil session. |
 | `FoilClient.shared.resetLocalState()` | Clears local SDK session state for development and test flows. |
 | `FoilClient.shared.destroy()` | Stops collection and releases resources. Mostly useful in tests. |
 
@@ -272,17 +295,21 @@ session evidence for server-side verification.
 Foil throws SDK-defined errors for configuration, transport, and handoff
 failures.
 
-Recommended fallback:
+Handle failures explicitly and keep the product policy in your backend:
 
 ```swift
-func foilHandoffOrNil() async -> SessionHandoff? {
+func foilHandoff() async throws -> SessionHandoff {
     do {
         return try await FoilClient.shared.getSession()
-    } catch {
-        return try? await FoilClient.shared.getSession()
+    } catch let error as FoilError {
+        telemetry.record(error.serverCode, error.requestId, error.retryable)
+        throw error
     }
 }
 ```
+
+Do not silently substitute an unverified action for a missing handoff. Choose
+and enforce the product policy on the backend.
 
 If Foil fails, choose a product-appropriate policy. Many apps log the
 error and continue without a handoff; high-risk flows may choose to challenge
@@ -301,7 +328,7 @@ asset. Private symbols and debug artifacts are retained by Foil.
 Foil follows semantic versioning for public mobile SDK packages.
 
 ```swift
-.package(url: "https://github.com/abxy-labs/foil-ios", from: "1.2.2")
+.package(url: "https://github.com/abxy-labs/foil-ios", from: "1.5.0")
 ```
 
 Pin exact versions in production builds and upgrade intentionally.
