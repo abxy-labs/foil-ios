@@ -14,31 +14,23 @@ artifacts are retained privately.
 | --- | --- | --- |
 | `https://github.com/abxy-labs/foil-ios` | Yes | Protected binary SwiftPM package for the Foil iOS SDK. |
 
-## What's new in 1.5.0
+## What's new in 1.6.0
 
-1.3.0 and 1.4.0 were not published. If you are upgrading from 1.2.2, this
-release includes their changes.
+- `FoilClient()` creates a client separate from `FoilClient.shared`, with its
+  own configuration, session and pending calls. Use one when your code runs
+  inside apps you don't control, such as an SDK, so the app's own use of
+  `FoilClient.shared` can't replace your configuration or return your
+  session. `FoilClient(configuration:)` creates and configures one in a
+  single step.
+- `limitCapture(to:)` limits behavioral capture to one view and the views
+  inside it, while that view is on screen. Pass `nil` to capture app-wide
+  again.
+- `getSession()` and `waitForFingerprint()` throw `.notConfigured` as soon as
+  you call `configure(_:)`, `destroy()` or `resetLocalState()` on the same
+  client while they wait. They never return a session from the configuration
+  that replaced the one they started with.
 
-- The first `getSession()` returns sooner. Snapshot collection overlaps the
-  session handshake, and the first snapshot batch can return the session
-  token, so no separate results request is needed.
-- `FoilClient.shared.sessionId` returns the live session ID without waiting.
-  Send it to your backend and evaluate the session with
-  `POST /v1/sessions/:sessionId/evaluate`.
-- New `FoilConfiguration` options `clientSessionId` and `clientUserId` record
-  your own session and user IDs on the Foil session. Your backend passes the
-  same values to `/evaluate`, and Foil rejects a session ID copied from
-  another app session. See
-  [Bind the Foil session to your session](#bind-the-foil-session-to-your-session).
-- With `enableBehavioralSignals` off, the first snapshot is sent shortly
-  after `configure(_:)` while the app is in the foreground.
-- `configure(_:)` no longer runs slow setup on your thread.
-- New `FoilConfiguration` options `enableLocationSignals`,
-  `enableLoopbackProbes` and `enableMotionSignals`, all on by default.
-- The SDK no longer links PassKit, Contacts, Photos, EventKit, MediaPlayer,
-  AppTrackingTransparency, HomeKit or WebKit, so adding it no longer loads
-  those frameworks into your app.
-- The binary release adds a Mac Catalyst slice.
+See [CHANGELOG.md](CHANGELOG.md) for earlier releases.
 
 ## Requirements
 
@@ -52,13 +44,13 @@ release includes their changes.
 Add the SDK with Swift Package Manager:
 
 ```swift
-.package(url: "https://github.com/abxy-labs/foil-ios", from: "1.5.0")
+.package(url: "https://github.com/abxy-labs/foil-ios", from: "1.6.0")
 ```
 
 Then add the `Foil` product to your app target.
 
 The release asset for this version is
-`Foil-1.5.0.xcframework.zip`.
+`Foil-1.6.0.xcframework.zip`.
 
 ## Quick Start
 
@@ -328,7 +320,7 @@ asset. Private symbols and debug artifacts are retained by Foil.
 Foil follows semantic versioning for public mobile SDK packages.
 
 ```swift
-.package(url: "https://github.com/abxy-labs/foil-ios", from: "1.5.0")
+.package(url: "https://github.com/abxy-labs/foil-ios", from: "1.6.0")
 ```
 
 Pin exact versions in production builds and upgrade intentionally.
