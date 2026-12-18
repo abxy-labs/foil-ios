@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.6.0
+
+### New
+
+- Separate clients. `FoilClient()` creates a client independent of
+  `FoilClient.shared`, with its own configuration, session and pending
+  calls. `FoilClient(configuration:)` creates and configures one in a single
+  step. Configuring, destroying or resetting one client never affects
+  another. Use a separate client when your code runs inside apps you don't
+  control, such as an SDK, so the app's own use of `FoilClient.shared`
+  can't replace your configuration or return your session.
+- `limitCapture(to:)` limits behavioral capture to one view and the views
+  inside it. Foil then records interactions only while that view is on
+  screen, and only with views inside it. Pass `nil` to capture app-wide
+  again. The limit stays in place when you call `configure(_:)` again.
+
+### Changed
+
+- `getSession()` and `waitForFingerprint()` now throw
+  `client.not_configured` (`.notConfigured`) as soon as you call
+  `configure(_:)`, `destroy()` or `resetLocalState()` on the same client
+  while they wait. Previously they kept waiting until their request
+  finished. A call never returns a session from a configuration that
+  replaced the one it started with. Call it again after you reconfigure.
+
+### Fixed
+
+- `resetLocalState()` clears the stored session even when a request from an
+  earlier configuration of the same client finishes after the reset.
+  Previously the next `configure(_:)` could resume that session.
+
 ## 1.5.0
 
 The first release since 1.2.2. Versions 1.3.0 and 1.4.0 were not published,
